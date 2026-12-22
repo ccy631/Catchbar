@@ -21,6 +21,14 @@ public struct ScreenshotCardView: View {
 
     public static let cardHeight: CGFloat = 92
 
+    @MainActor
+    private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.unitsStyle = .short
+        return formatter
+    }()
+
     public init(
         item: ScreenshotItem,
         thumbnail: CGImage?,
@@ -53,6 +61,13 @@ public struct ScreenshotCardView: View {
         round(Self.cardHeight * item.aspectRatio)
     }
 
+    private var relativeTimeText: String {
+        if Date().timeIntervalSince(item.createdAt) < 60 {
+            return "刚刚"
+        }
+        return Self.relativeFormatter.localizedString(for: item.createdAt, relativeTo: Date())
+    }
+
     public var body: some View {
         ZStack {
             // Thumbnail visual layer
@@ -74,8 +89,28 @@ public struct ScreenshotCardView: View {
             .frame(width: cardWidth, height: Self.cardHeight)
             .clipped()
 
+            // Persistent subtle bottom gradient & relative timestamp
+            VStack {
+                Spacer()
+                ZStack(alignment: .bottomLeading) {
+                    LinearGradient(
+                        colors: [.clear, Color.black.opacity(0.55)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 24)
+
+                    Text(relativeTimeText)
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, 4)
+                }
+            }
+            .allowsHitTesting(false)
+
             // Native AppKit drag-and-drop, right-click menu, and flicker-free hover tracking surface.
-            // Leaves a hit-test cutout over the bottom hover action pill so SwiftUI buttons always fire cleanly.
+            // Leaves a hit-test cutout over the top-right hover action buttons so SwiftUI buttons always fire cleanly.
             DraggableScreenshotSurface(
                 fileURL: item.url,
                 dragPreviewImage: thumbnail,
@@ -89,10 +124,10 @@ public struct ScreenshotCardView: View {
                 onContextMenuStateChanged: onContextMenuStateChanged
             )
 
-            // Hover overlay with quick action pill & copied badge
+            // Top-left copied badge & top-right circular quick action buttons
             if isHovering || isCopied {
                 VStack {
-                    HStack {
+                    HStack(alignment: .top) {
                         if isCopied {
                             Label("已复制", systemImage: "checkmark")
                                 .font(.system(size: 10, weight: .semibold))
@@ -100,50 +135,32 @@ public struct ScreenshotCardView: View {
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(Color.green.opacity(0.88), in: Capsule())
+                                .padding(6)
+                                .allowsHitTesting(false)
                         }
+
                         Spacer()
+
+                        if isHovering {
+                            HStack(spacing: 4) {
+                                cardCircleButton(
+                                    systemName: isCopied ? "checkmark" : "doc.on.doc",
+                                    tint: isCopied ? .green : .white,
+                                    help: "复制图片",
+                                    action: onCopy
+                                )
+                                cardCircleButton(
+                                    systemName: "trash",
+                                    tint: Color(red: 1.0, green: 0.42, blue: 0.42),
+                                    help: "移到废纸篓",
+                                    action: onMoveToTrash
+                                )
+                            }
+                            .padding(5)
+                        }
                     }
-                    .padding(6)
-                    .allowsHitTesting(false)
 
                     Spacer()
-
-                    if isHovering {
-                        HStack(spacing: 4) {
-                            cardActionButton(
-                                systemName: isCopied ? "checkmark" : "doc.on.doc",
-                                tint: isCopied ? .green : .white,
-                                help: "复制图片",
-                                action: onCopy
-                            )
-                            cardActionButton(
-                                systemName: "eye",
-                                tint: .white,
-                                help: "快速预览（点击卡片 / 空格关闭）",
-                                action: onPreview
-                            )
-                            cardActionButton(
-                                systemName: "folder",
-                                tint: .white,
-                                help: "在 Finder 中显示",
-                                action: onRevealInFinder
-                            )
-                            cardActionButton(
-                                systemName: "trash",
-                                tint: Color(red: 1.0, green: 0.42, blue: 0.42),
-                                help: "移到废纸篓",
-                                action: onMoveToTrash
-                            )
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(Color.black.opacity(0.78))
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
-                        )
-                        .padding(.bottom, 6)
-                    }
                 }
                 .transition(.opacity)
             }
@@ -164,7 +181,7 @@ public struct ScreenshotCardView: View {
         }
     }
 
-    private func cardActionButton(
+    private func cardCircleButton(
         systemName: String,
         tint: Color,
         help: String,
@@ -172,10 +189,14 @@ public struct ScreenshotCardView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 21, height: 21)
-                .contentShape(Circle())
+                .frame(width: 22, height: 22)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
+                )
         }
         .buttonStyle(.plain)
         .help(help)
@@ -296,16 +317,15 @@ private final class DraggableScreenshotNSView: NSView, NSDraggingSource, NSMenuD
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
 
-        // Pass clicks over the bottom centered hover action pill through to SwiftUI buttons.
+        // Pass clicks over the top-right hover action buttons through to SwiftUI buttons.
         if isActionBarVisible {
-            let pillWidth: CGFloat = min(bounds.width - 8, 114)
-            let pillRect = NSRect(
-                x: bounds.midX - pillWidth / 2,
-                y: 4,
-                width: pillWidth,
-                height: 32
+            let buttonsRect = NSRect(
+                x: bounds.maxX - 5 - 48 - 2,
+                y: bounds.maxY - 5 - 22 - 2,
+                width: 52,
+                height: 26
             )
-            if pillRect.contains(local) {
+            if buttonsRect.contains(local) {
                 return nil
             }
         }

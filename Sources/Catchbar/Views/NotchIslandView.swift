@@ -1,9 +1,65 @@
 import AppKit
 import SwiftUI
 
+/// Hardware-matched notch silhouette with inverse concave top fillets that seamlessly
+/// curve out of the top screen bezel.
+public struct NotchShape: Shape {
+    public var topRadius: CGFloat
+    public var bottomRadius: CGFloat
+
+    public var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(topRadius, bottomRadius) }
+        set {
+            topRadius = newValue.first
+            bottomRadius = newValue.second
+        }
+    }
+
+    public init(topRadius: CGFloat, bottomRadius: CGFloat) {
+        self.topRadius = topRadius
+        self.bottomRadius = bottomRadius
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let t = max(0, min(topRadius, rect.width / 4))
+        let b = max(0, min(bottomRadius, (rect.width - 2 * t) / 2, rect.height - t))
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addQuadCurve(
+            to: CGPoint(x: rect.minX + t, y: rect.minY + t),
+            control: CGPoint(x: rect.minX + t, y: rect.minY)
+        )
+        p.addLine(to: CGPoint(x: rect.minX + t, y: rect.maxY - b))
+        p.addQuadCurve(
+            to: CGPoint(x: rect.minX + t + b, y: rect.maxY),
+            control: CGPoint(x: rect.minX + t, y: rect.maxY)
+        )
+        p.addLine(to: CGPoint(x: rect.maxX - t - b, y: rect.maxY))
+        p.addQuadCurve(
+            to: CGPoint(x: rect.maxX - t, y: rect.maxY - b),
+            control: CGPoint(x: rect.maxX - t, y: rect.maxY)
+        )
+        p.addLine(to: CGPoint(x: rect.maxX - t, y: rect.minY + t))
+        p.addQuadCurve(
+            to: CGPoint(x: rect.maxX, y: rect.minY),
+            control: CGPoint(x: rect.maxX - t, y: rect.minY)
+        )
+        p.closeSubpath()
+        return p
+    }
+}
+
+private struct BlurModifier: ViewModifier {
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        content.blur(radius: radius)
+    }
+}
+
 /// Main Notch Dynamic Island SwiftUI view.
-/// Renders pure `#000000` background seamlessly fused to the physical notch with continuous
-/// bottom curvature, subtle highlight border, Spring transitions, peek banner, and horizontal screenshot strip.
+/// Renders pure `#000000` background seamlessly fused to the physical notch with inverse
+/// top fillets, subtle highlight border, Spring transitions, horizontal peek wings, and screenshot strip.
 public struct NotchIslandView: View {
     public let uiState: IslandUIState
     public let store: ScreenshotStore
@@ -36,25 +92,30 @@ public struct NotchIslandView: View {
         }
     }
 
+    private var topRadius: CGFloat {
+        switch uiState.displayState {
+        case .collapsed:
+            return 0
+        case .peeking:
+            return 6
+        case .expanded:
+            return 10
+        }
+    }
+
     private var bottomRadius: CGFloat {
         switch uiState.displayState {
         case .collapsed:
             return uiState.geometry.hasPhysicalNotch ? 10 : 5
         case .peeking:
-            return 18
+            return uiState.geometry.hasPhysicalNotch ? 12 : 14
         case .expanded:
             return 24
         }
     }
 
-    private var islandShape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            topLeadingRadius: 0,
-            bottomLeadingRadius: bottomRadius,
-            bottomTrailingRadius: bottomRadius,
-            topTrailingRadius: 0,
-            style: .continuous
-        )
+    private var islandShape: NotchShape {
+        NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
     }
 
     public var body: some View {
@@ -68,7 +129,7 @@ public struct NotchIslandView: View {
                 // Subtle rim highlight when expanded/peeking, or faint guide edge on non-notch fallback capsule.
                 if uiState.displayState != .collapsed {
                     islandShape
-                        .strokeBorder(
+                        .stroke(
                             LinearGradient(
                                 colors: [
                                     Color.white.opacity(0.05),
@@ -82,25 +143,33 @@ public struct NotchIslandView: View {
                         )
                 } else if !uiState.geometry.hasPhysicalNotch {
                     islandShape
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
+                        .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
                 }
 
                 // Stop rendering inner subtree completely when collapsed for ~0% idle CPU & minimal memory.
                 if uiState.displayState == .expanded {
                     expandedContent
                         .padding(.top, uiState.geometry.contentTopInset)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 16 + topRadius)
                         .padding(.bottom, 12)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                        .transition(
+                            .opacity
+                                .combined(with: .scale(scale: 0.92, anchor: .top))
+                                .combined(
+                                    with: .modifier(
+                                        active: BlurModifier(radius: 8),
+                                        identity: BlurModifier(radius: 0)
+                                    )
+                                )
+                        )
                 } else if uiState.displayState == .peeking {
                     peekContent
-                        .padding(.top, uiState.geometry.contentTopInset)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 10)
+                        .padding(.horizontal, topRadius + 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
                 }
             }
-            .frame(width: currentSize.width, height: currentSize.height, alignment: .top)
+            .frame(width: currentSize.width + 2 * topRadius, height: currentSize.height, alignment: .top)
             .clipShape(islandShape)
             .shadow(
                 color: uiState.displayState == .collapsed ? .clear : Color.black.opacity(0.45),
@@ -161,9 +230,21 @@ public struct NotchIslandView: View {
                         }
                     }
                     .padding(.vertical, 2)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 6)
                 }
                 .frame(height: ScreenshotCardView.cardHeight + 6)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black, location: 0.04),
+                            .init(color: .black, location: 0.96),
+                            .init(color: .clear, location: 1)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
             }
         }
     }
@@ -171,14 +252,6 @@ public struct NotchIslandView: View {
     private var headerBar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: store.settings.isWatchingPaused ? "pause.circle.fill" : "camera.viewfinder")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(store.settings.isWatchingPaused ? Color.orange : Color.white.opacity(0.9))
-
-                Text("Catchbar")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.92))
-
                 if !store.items.isEmpty {
                     Text("\(store.items.count)")
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
@@ -262,53 +335,87 @@ public struct NotchIslandView: View {
         )
     }
 
-    // MARK: - Peek View (New Screenshot Toast)
+    // MARK: - Peek View (Horizontal Wings beside Notch)
 
     private var peekContent: some View {
-        HStack(spacing: 10) {
+        Group {
             if let item = store.peekingItem ?? store.items.first {
-                Group {
-                    if let cgImage = store.thumbnail(for: item) {
-                        Image(decorative: cgImage, scale: 2.0)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } else {
-                        Color.white.opacity(0.1)
-                            .overlay {
-                                Image(systemName: "photo")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.white.opacity(0.4))
+                if uiState.geometry.hasPhysicalNotch {
+                    let thumbHeight = max(16, uiState.geometry.notchRect.height - 10)
+                    let thumbWidth = round(thumbHeight * 1.5)
+                    let wingContentWidth = max(thumbWidth, NotchGeometry.peekWingWidth - 8)
+
+                    HStack(spacing: 0) {
+                        HStack {
+                            peekThumbnailView(for: item, width: thumbWidth, height: thumbHeight, cornerRadius: 5)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(width: wingContentWidth)
+
+                        Spacer()
+                            .frame(width: uiState.geometry.notchRect.width)
+
+                        HStack(spacing: 4) {
+                            Spacer(minLength: 0)
+                            if store.items.count > 1 {
+                                Text("\(store.items.count)")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(Color.white.opacity(0.70))
                             }
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.green)
+                        }
+                        .frame(width: wingContentWidth)
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        peekThumbnailView(for: item, width: 30, height: 20, cornerRadius: 4)
+
+                        Text("新截图")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.92))
+
+                        Spacer(minLength: 4)
+
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.green)
                     }
                 }
-                .frame(width: 54, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
-                )
-                .onAppear {
-                    store.requestThumbnailIfNeeded(for: item)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("新截图已捕获")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.95))
-                    Text(item.resolutionText ?? item.fileName)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(0.55))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                Spacer(minLength: 4)
-
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.45))
             }
         }
         .frame(maxHeight: .infinity, alignment: .center)
+    }
+
+    private func peekThumbnailView(
+        for item: ScreenshotItem,
+        width: CGFloat,
+        height: CGFloat,
+        cornerRadius: CGFloat
+    ) -> some View {
+        Group {
+            if let cgImage = store.thumbnail(for: item) {
+                Image(decorative: cgImage, scale: 2.0)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                Color.white.opacity(0.1)
+                    .overlay {
+                        Image(systemName: "photo")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.4))
+                    }
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+        )
+        .onAppear {
+            store.requestThumbnailIfNeeded(for: item)
+        }
     }
 }

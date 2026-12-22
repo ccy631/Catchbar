@@ -14,7 +14,7 @@ public struct NotchGeometry: Sendable, Equatable {
 
     /// Peak dimensions used for the hosting panel so SwiftUI animations never resize the NSWindow.
     public static let expandedSize = CGSize(width: 640, height: 176)
-    public static let peekSize = CGSize(width: 280, height: 84)
+    public static let peekWingWidth: CGFloat = 76
     public static let hostHorizontalShadowPadding: CGFloat = 28
     public static let hostBottomShadowPadding: CGFloat = 28
 
@@ -125,10 +125,13 @@ public struct NotchGeometry: Sendable, Equatable {
     }
 
     /// Actual visual width for the peek state (new screenshot notification).
+    /// Expands horizontally beside the physical notch without dropping down.
     public var peekVisualSize: CGSize {
-        let width = max(notchRect.width + 88, Self.peekSize.width)
-        let height = max(notchRect.height + 52, Self.peekSize.height)
-        return CGSize(width: min(width, screenFrame.width - 48), height: height)
+        if hasPhysicalNotch {
+            let width = min(notchRect.width + Self.peekWingWidth * 2, screenFrame.width - 48)
+            return CGSize(width: width, height: notchRect.height)
+        }
+        return CGSize(width: min(240, screenFrame.width - 48), height: 30)
     }
 
     /// Fixed NSPanel hosting frame anchored flush against the top edge of the screen.
