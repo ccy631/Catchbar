@@ -210,6 +210,19 @@ public final class ScreenshotStore {
         }
     }
 
+    /// Trashes the original after a successful external drop. Delayed so the receiving app can finish reading the file.
+    public func trashAfterSuccessfulDrag(_ item: ScreenshotItem) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self else { return }
+            if FileManager.default.fileExists(atPath: item.url.path) {
+                self.moveToTrash(item)
+            } else {
+                self.removeItemFromList(url: item.url)
+            }
+        }
+    }
+
     /// Clears only the Dynamic Island display list; original screenshot files on disk are untouched.
     public func clearPanelList() {
         for task in thumbnailLoadTasks.values {

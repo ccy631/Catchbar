@@ -171,6 +171,9 @@ public final class NotchWindowController {
         monitor.onRequestCollapse = { [weak self] in
             self?.setDisplayState(.collapsed)
         }
+        monitor.onHoverIntentChanged = { [weak self] intent in
+            self?.stateBox.isHoverIntent = intent
+        }
     }
 
     public func showAndStartMonitoring() {
@@ -206,8 +209,22 @@ public final class NotchWindowController {
         guard displayState != newState else { return }
         displayState = newState
         stateBox.displayState = newState
-        if newState == .collapsed {
+        if newState != .collapsed {
+            stateBox.isHoverIntent = false
+        }
+        if newState == .expanded {
+            stateBox.cardsRevealed = false
+            if settings.hapticFeedbackEnabled {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(60))
+                guard let self, self.displayState == .expanded else { return }
+                self.stateBox.cardsRevealed = true
+            }
+        } else if newState == .collapsed {
             stateBox.hoveredItemID = nil
+            stateBox.cardsRevealed = false
         }
         // Collapsed state ignores all mouse events so underlying menu bar clicks are 100% unobstructed.
         panel.ignoresMouseEvents = (newState == .collapsed)
@@ -264,6 +281,8 @@ public final class NotchWindowController {
 public final class IslandUIState {
     public var displayState: IslandDisplayState = .collapsed
     public var hoveredItemID: String?
+    public var isHoverIntent: Bool = false
+    public var cardsRevealed: Bool = false
     public var geometry: NotchGeometry = NotchGeometry.compute(
         screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
         visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 944),

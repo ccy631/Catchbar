@@ -174,4 +174,23 @@ struct ScreenshotPipelineTests {
             #expect(FileManager.default.fileExists(atPath: url.path) == true)
         }
     }
+
+    @Test("New settings default and persist")
+    @MainActor
+    func newSettingsDefaultsAndPersistence() throws {
+        let suite = "com.catchbar.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let s1 = AppSettings(defaults: defaults)
+        #expect(s1.deleteAfterDrag == false)
+        #expect(s1.hapticFeedbackEnabled == true)
+
+        s1.deleteAfterDrag = true
+        s1.hapticFeedbackEnabled = false
+
+        let s2 = AppSettings(defaults: defaults)
+        #expect(s2.deleteAfterDrag == true)
+        #expect(s2.hapticFeedbackEnabled == false)
+    }
 }

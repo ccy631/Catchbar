@@ -8,7 +8,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     public private(set) var store: ScreenshotStore!
 
     private var notchController: NotchWindowController?
-    private var previewController: ScreenshotPreviewController?
+    private var previewController: QuickLookPreviewController?
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     private var screenObserver: NSObjectProtocol?
@@ -45,17 +45,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func setupPreviewController(store: ScreenshotStore) {
-        let preview = ScreenshotPreviewController()
-        preview.onCopy = { [weak store] item in
-            store?.copyToClipboard(item)
-        }
-        preview.onRevealInFinder = { [weak store] item in
-            store?.revealInFinder(item)
-        }
-        preview.onMoveToTrash = { [weak store] item in
-            store?.moveToTrash(item)
-        }
-        self.previewController = preview
+        self.previewController = QuickLookPreviewController()
 
         store.onRequestPreview = { [weak self, weak store] item in
             guard let self, let store else { return }

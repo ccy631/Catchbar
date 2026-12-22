@@ -17,6 +17,7 @@ public struct ScreenshotCardView: View {
     public let onRevealInFinder: () -> Void
     public let onMoveToTrash: () -> Void
     public let onDragStateChanged: (Bool) -> Void
+    public let onDragSucceeded: () -> Void
     public let onContextMenuStateChanged: (Bool) -> Void
 
     public static let cardHeight: CGFloat = 92
@@ -41,6 +42,7 @@ public struct ScreenshotCardView: View {
         onRevealInFinder: @escaping () -> Void,
         onMoveToTrash: @escaping () -> Void,
         onDragStateChanged: @escaping (Bool) -> Void,
+        onDragSucceeded: @escaping () -> Void,
         onContextMenuStateChanged: @escaping (Bool) -> Void
     ) {
         self.item = item
@@ -54,6 +56,7 @@ public struct ScreenshotCardView: View {
         self.onRevealInFinder = onRevealInFinder
         self.onMoveToTrash = onMoveToTrash
         self.onDragStateChanged = onDragStateChanged
+        self.onDragSucceeded = onDragSucceeded
         self.onContextMenuStateChanged = onContextMenuStateChanged
     }
 
@@ -121,6 +124,7 @@ public struct ScreenshotCardView: View {
                 onRevealInFinder: onRevealInFinder,
                 onMoveToTrash: onMoveToTrash,
                 onDragStateChanged: onDragStateChanged,
+                onDragSucceeded: onDragSucceeded,
                 onContextMenuStateChanged: onContextMenuStateChanged
             )
 
@@ -215,6 +219,7 @@ private struct DraggableScreenshotSurface: NSViewRepresentable {
     let onRevealInFinder: () -> Void
     let onMoveToTrash: () -> Void
     let onDragStateChanged: (Bool) -> Void
+    let onDragSucceeded: () -> Void
     let onContextMenuStateChanged: (Bool) -> Void
 
     func makeNSView(context: Context) -> DraggableScreenshotNSView {
@@ -233,6 +238,7 @@ private struct DraggableScreenshotSurface: NSViewRepresentable {
         nsView.onRevealInFinder = onRevealInFinder
         nsView.onMoveToTrash = onMoveToTrash
         nsView.onDragStateChanged = onDragStateChanged
+        nsView.onDragSucceeded = onDragSucceeded
         nsView.onContextMenuStateChanged = onContextMenuStateChanged
     }
 }
@@ -281,6 +287,7 @@ private final class DraggableScreenshotNSView: NSView, NSDraggingSource, NSMenuD
     var onRevealInFinder: (() -> Void)?
     var onMoveToTrash: (() -> Void)?
     var onDragStateChanged: ((Bool) -> Void)?
+    var onDragSucceeded: (() -> Void)?
     var onContextMenuStateChanged: ((Bool) -> Void)?
 
     private var mouseDownLocation: NSPoint?
@@ -403,6 +410,9 @@ private final class DraggableScreenshotNSView: NSView, NSDraggingSource, NSMenuD
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         activeProvider = nil
+        if !operation.isEmpty {
+            onDragSucceeded?()
+        }
         onDragStateChanged?(false)
     }
 

@@ -84,7 +84,15 @@ public struct NotchIslandView: View {
     private var currentSize: CGSize {
         switch uiState.displayState {
         case .collapsed:
-            return uiState.geometry.collapsedVisualSize
+            let base = uiState.geometry.collapsedVisualSize
+            if uiState.isHoverIntent {
+                if uiState.geometry.hasPhysicalNotch {
+                    return CGSize(width: base.width + 8, height: base.height + 3)
+                } else {
+                    return CGSize(width: base.width + 10, height: base.height + 2)
+                }
+            }
+            return base
         case .peeking:
             return uiState.geometry.peekVisualSize
         case .expanded:
@@ -181,6 +189,10 @@ public struct NotchIslandView: View {
                 .spring(response: 0.34, dampingFraction: 0.80, blendDuration: 0.08),
                 value: uiState.displayState
             )
+            .animation(
+                .spring(response: 0.25, dampingFraction: 0.7),
+                value: uiState.isHoverIntent
+            )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -196,7 +208,7 @@ public struct NotchIslandView: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 10) {
-                        ForEach(store.items) { item in
+                        ForEach(Array(store.items.enumerated()), id: \.element.id) { index, item in
                             ScreenshotCardView(
                                 item: item,
                                 thumbnail: store.thumbnail(for: item),
@@ -225,12 +237,35 @@ public struct NotchIslandView: View {
                                     store.moveToTrash(item)
                                 },
                                 onDragStateChanged: onDragStateChanged,
+                                onDragSucceeded: {
+                                    if store.settings.hapticFeedbackEnabled {
+                                        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                                    }
+                                    if store.settings.deleteAfterDrag {
+                                        store.trashAfterSuccessfulDrag(item)
+                                    }
+                                },
                                 onContextMenuStateChanged: onContextMenuStateChanged
+                            )
+                            .opacity(uiState.cardsRevealed ? 1 : 0)
+                            .offset(y: uiState.cardsRevealed ? 0 : 10)
+                            .scaleEffect(uiState.cardsRevealed ? 1 : 0.94)
+                            .animation(
+                                .spring(response: 0.36, dampingFraction: 0.82)
+                                    .delay(Double(min(index, 8)) * 0.03),
+                                value: uiState.cardsRevealed
+                            )
+                            .transition(
+                                .asymmetric(
+                                    insertion: .move(edge: .leading).combined(with: .opacity),
+                                    removal: .opacity.combined(with: .scale(scale: 0.8))
+                                )
                             )
                         }
                     }
                     .padding(.vertical, 2)
                     .padding(.horizontal, 6)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: store.items.map(\.id))
                 }
                 .frame(height: ScreenshotCardView.cardHeight + 6)
                 .mask(

@@ -19,8 +19,9 @@
 - **无焦点悬浮窗架构**：自定义 `.borderless` + `.nonactivatingPanel` 的 `NSPanel`（层级高于菜单栏，支持 `.canJoinAllSpaces`、`.stationary`、`.fullScreenAuxiliary`），收起态完全穿透鼠标点击，展开交互时**绝不抢占当前前台 App 焦点**。
 - **丝滑动画与防误触机制**：
   - 事件驱动热区监测（无任何 Timer 轮询），鼠标移入停留约 **135ms**（可在设置中调节）后再展开，移出后延迟 **250ms** 自动收回。
+  - **悬停预感与触控板触感反馈**：鼠标进入热区等待展开期间，刘海微微扩张给予视觉预感；展开与拖拽落盘时提供细腻的触控板触感反馈（可在设置中关闭）。
   - **拖拽与右键菜单保护**：从灵动岛往外拖拽截图或打开右键菜单期间自动锁定展开态，操作结束后再恢复自动收回。
-  - 纯黑背景（`#000000`）与物理刘海无缝融合，采用 `.continuous` 连续曲率大圆角、Spring 弹性动效与极淡边框高光。
+  - 纯黑背景（`#000000`）与物理刘海无缝融合，采用反凹顶角与 `.continuous` 连续曲率大圆角、Spring 弹性动效、卡片分段入场与极淡边框高光。
 
 ### 2. 零轮询系统截图监听与交互
 - **自动读取系统截图路径**：自动解析 `com.apple.screencapture` 的 `location`（未配置时默认回退到 `~/Desktop`），并支持在设置中通过 `NSOpenPanel` 自定义监听目录。
@@ -28,7 +29,8 @@
 - **新截图自动探头**：新截图落地时灵动岛自动探头展示缩略图约 2 秒后收回；期间鼠标移入即顺滑过渡为完整展开态。
 - **一站式快捷交互**：
   - **直接拖拽**：通过 AppKit `NSDraggingSource` + 懒加载 `NSPasteboardItemDataProvider`，可直接拖入微信、Slack、Notion、浏览器、Finder 等任意应用（同时提供文件 URL 与按需图像数据）。
-  - **悬停快捷按钮 & 右键菜单**：一键复制到剪贴板（同时写入文件引用与图像数据）、点击快速预览（轻量浮窗支持 `Space`/`Esc` 关闭与左右方向键切换）、在 Finder 中定位、移到废纸篓、一键清空面板列表（仅清展示，不删原文件）。
+  - **悬停快捷按钮 & 右键菜单**：一键复制到剪贴板（同时写入文件引用与图像数据）、点击调用系统 Quick Look 预览、在 Finder 中定位、移到废纸篓、一键清空面板列表（仅清展示，不删原文件）。
+  - **拖完即删（可选）**：可在设置中开启「拖出成功后将原图移到废纸篓」，适合截图即用即弃。
 
 ### 3. 极致轻量化设计
 - **纯菜单栏常驻**：`LSUIElement = YES`，不显示 Dock 图标，后台静默 CPU 占用接近 0%。
@@ -55,7 +57,7 @@ Catchbar/
 │   │   │   ├── NotchGeometry.swift                # 物理刘海 / 外接屏胶囊坐标计算
 │   │   │   ├── NotchWindowController.swift        # 无焦点 NSPanel 与点击穿透管理
 │   │   │   ├── HoverMonitor.swift                 # 事件驱动悬停监测、防误触与拖拽锁定
-│   │   │   └── ScreenshotPreviewController.swift  # ImageIO 降采样轻量浮窗预览
+│   │   │   └── QuickLookPreviewController.swift     # 系统 QLPreviewPanel 快速预览
 │   │   └── Screenshots/
 │   │       ├── ScreenshotWatcher.swift            # DispatchSource 零轮询目录监听
 │   │       ├── ThumbnailGenerator.swift           # actor + ImageIO 降采样 + 有界 NSCache

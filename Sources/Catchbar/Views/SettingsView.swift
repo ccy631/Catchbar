@@ -51,6 +51,13 @@ public struct SettingsView: View {
                 }
 
                 Toggle("新截图落地时自动探头提示", isOn: $settings.autoPeekOnNewScreenshot)
+
+                Toggle("拖出成功后将原图移到废纸篓", isOn: $settings.deleteAfterDrag)
+                Text("适合截图即用即弃，延迟 1.5 秒执行")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle("触控板触感反馈", isOn: $settings.hapticFeedbackEnabled)
             }
 
             Section("启动") {
@@ -69,7 +76,7 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 320)
+        .frame(width: 440, height: 400)
         .onAppear {
             settings.refreshLaunchAtLoginStatus()
         }

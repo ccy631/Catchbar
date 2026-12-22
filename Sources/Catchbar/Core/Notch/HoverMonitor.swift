@@ -21,6 +21,7 @@ public final class HoverMonitor {
 
     public var onRequestExpand: (@MainActor () -> Void)?
     public var onRequestCollapse: (@MainActor () -> Void)?
+    public var onHoverIntentChanged: (@MainActor (Bool) -> Void)?
 
     /// Locks the expanded island while dragging a screenshot out to another app.
     public var isDragging: Bool = false {
@@ -49,6 +50,7 @@ public final class HoverMonitor {
     private var openDelayTask: Task<Void, Never>?
     private var closeDelayTask: Task<Void, Never>?
     private var isStarted = false
+    private var hoverIntent = false
 
     public init(
         geometry: NotchGeometry,
@@ -147,6 +149,12 @@ public final class HoverMonitor {
         }
     }
 
+    private func setHoverIntent(_ value: Bool) {
+        guard hoverIntent != value else { return }
+        hoverIntent = value
+        onHoverIntentChanged?(value)
+    }
+
     private func scheduleExpandIfNeeded() {
         guard openDelayTask == nil else { return }
         let delayMs = openDelayMsProvider()
@@ -158,11 +166,13 @@ public final class HoverMonitor {
             }
             guard let self, !Task.isCancelled else { return }
             self.openDelayTask = nil
+            self.setHoverIntent(false)
             guard self.stateProvider() == .collapsed else { return }
             if self.geometry.collapsedTriggerRect.contains(NSEvent.mouseLocation) {
                 self.onRequestExpand?()
             }
         }
+        setHoverIntent(true)
     }
 
     private func scheduleCollapseIfNeeded() {
@@ -188,6 +198,7 @@ public final class HoverMonitor {
     public func cancelPendingOpen() {
         openDelayTask?.cancel()
         openDelayTask = nil
+        setHoverIntent(false)
     }
 
     public func cancelPendingCollapse() {

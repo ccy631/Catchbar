@@ -11,6 +11,8 @@ public final class AppSettings {
         static let hoverOpenDelayMs = "catchbar.hoverOpenDelayMs"
         static let autoPeekOnNewScreenshot = "catchbar.autoPeekOnNewScreenshot"
         static let isWatchingPaused = "catchbar.isWatchingPaused"
+        static let deleteAfterDrag = "catchbar.deleteAfterDrag"
+        static let hapticFeedbackEnabled = "catchbar.hapticFeedbackEnabled"
     }
 
     private let defaults: UserDefaults
@@ -62,6 +64,20 @@ public final class AppSettings {
         }
     }
 
+    /// Move original screenshot to Trash after a successful drag-and-drop to another app.
+    public var deleteAfterDrag: Bool {
+        didSet {
+            defaults.set(deleteAfterDrag, forKey: Keys.deleteAfterDrag)
+        }
+    }
+
+    /// Trigger trackpad haptic feedback on island expand and successful drop.
+    public var hapticFeedbackEnabled: Bool {
+        didSet {
+            defaults.set(hapticFeedbackEnabled, forKey: Keys.hapticFeedbackEnabled)
+        }
+    }
+
     /// Pause/resume screenshot directory watching.
     public var isWatchingPaused: Bool {
         didSet {
@@ -94,6 +110,14 @@ public final class AppSettings {
             self.autoPeekOnNewScreenshot = defaults.bool(forKey: Keys.autoPeekOnNewScreenshot)
         } else {
             self.autoPeekOnNewScreenshot = true
+        }
+
+        self.deleteAfterDrag = defaults.bool(forKey: Keys.deleteAfterDrag)
+
+        if defaults.object(forKey: Keys.hapticFeedbackEnabled) != nil {
+            self.hapticFeedbackEnabled = defaults.bool(forKey: Keys.hapticFeedbackEnabled)
+        } else {
+            self.hapticFeedbackEnabled = true
         }
 
         self.isWatchingPaused = defaults.bool(forKey: Keys.isWatchingPaused)
